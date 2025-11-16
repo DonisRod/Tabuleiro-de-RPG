@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jogo de Tabuleiro com Batalha de Arena</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Estilos CSS personalizados para o jogo */
+        :root {
+            --primary-color: #3b82f6; /* Azul Primário */
+            --accent-color: #ef4444; /* Vermelho Acento (Dano/Combate) */
+            --potion-color: #10b981; /* Cor da Poção (Verde) */
+            --bg-color: #f3f4f6; /* Fundo Leve */
+            --board-cell-color: #d1d5db; /* Cor da Célula do Tabuleiro */
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            color: #1f2937;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .game-container {
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+            text-align: center;
+            width: 100%;
+            max-width: 600px;
+        }
+
+        h1 {
+            color: var(--primary-color);
+            margin-bottom: 20px;
+            font-size: 1.8rem;
+        }
+
+        /* --- Tabuleiro --- */
+        .board {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr); /* 5 colunas */
+            gap: 8px;
+            margin: 20px 0;
+            border: 4px solid var(--primary-color);
+            border-radius: 12px;
+            padding: 10px;
+            background-color: #e5e7eb;
+            transition: opacity 0.3s;
+        }
+        
+        /* Controle do Mapa (Dado/Rolar) */
+        #map-controls {
+            margin-bottom: 25px;
+            margin-top: 15px;
+        }
+
+        .cell {
+            background-color: var(--board-cell-color);
+            height: 60px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            border-radius: 8px;
+            font-weight: bold;
+            font-size: 0.9rem;
+            position: relative;
+            transition: background-color 0.3s ease;
+        }
+
+        .cell.active {
+            background-color: #fde68a; /* Amarelo para a casa atual */
+            border: 2px solid #f59e0b;
+        }
+
+        .cell.finish {
+            color: white;
+            background-image: linear-gradient(135deg, #059669 0%, #10b981 100%); 
+        }
+
+        /* Casa de Evento (Combate) */
+        .cell.event-square {
+            background-color: #d1fae5; /* Verde claro muito suave */
+            border: 2px dashed var(--potion-color);
+        }
+        
+        .player-token {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%); 
+            z-index: 10;
+        }
+        
+        .player-token .emoji {
+            font-size: 2.2rem;
+            line-height: 1; 
+            filter: drop-shadow(1px 1px 2px rgba(0, 0, 0, 0.5));
+        }
+
+        /* --- Dado e Pontos --- */
+        #dice-display {
+            width: 70px;
+            height: 70px;
+            border: 4px solid var(--primary-color);
+            border-radius: 12px;
+            background-color: white;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            padding: 5px;
+            font-size: 0;
+            flex-shrink: 0;
+        }
+
+        .dot {
+            background-color: black;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin: auto;
+            visibility: hidden;
+            opacity: 0;
+            transition: opacity 0.1s, background-color 0.1s;
+        }
+
+        .dot.visible { visibility: visible; opacity: 1; }
+        .dot:nth-child(1) { grid-area: 1 / 1; } 
+        .dot:nth-child(2) { grid-area: 1 / 3; } 
+        .dot:nth-child(3) { grid-area: 2 / 1; } 
+        .dot:nth-child(4) { grid-area: 2 / 2; } 
+        .dot:nth-child(5) { grid-area: 2 / 3; } 
+        .dot:nth-child(6) { grid-area: 3 / 1; } 
+        .dot:nth-child(7) { grid-area: 3 / 3; } 
+        .dice-rolling .dot { background-color: var(--accent-color); opacity: 1; animation: dot-flicker 0.1s infinite alternate; }
+        @keyframes dot-flicker { from { opacity: 0.5; } to { opacity: 1; } }
+
+        /* --- Barras de Status --- */
+        .player-status {
+            text-align: left;
+            padding: 10px;
+            border: 2px solid var(--potion-color);
+            border-radius: 10px;
+            background-color: #e0f2f1;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            flex-grow: 1; 
+            min-width: 100px;
+        }
+        
+        .health-bar-container {
+            width: 100%; 
+            max-width: 150px;
+            height: 15px;
+            background-color: #e53935;
+            border-radius: 5px;
+            margin-top: 5px;
+            overflow: hidden;
+            border: 1px solid #c62828;
+        }
+        
+        #player-health-bar {
+            height: 100%;
+            background-color: var(--potion-color);
+            transition: width 0.5s ease;
+        }
+
+        /* Estilo específico para a barra de vida do inimigo */
+        #enemy-status-section .health-bar-container {
+            border: 1px solid #991b1b; 
+            background-color: #fca5a5; 
+            max-width: 250px;
+            margin-top: 10px;
+        }
+        #enemy-health-bar {
+            height: 15px; 
+            background-color: #dc2626; 
+        }
+
+        /* --- Estilos de Botão Comuns --- */
+        button {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            font-size: 0.9rem;
+            font-weight: bold;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: background-color 0.3s ease, transform 0.1s ease;
+            box-shadow: 0 5px 15px rgba(59, 130, 246, 0.4);
+            flex-shrink: 0;
+        }
+        
+        #roll-button {
+            background-color: var(--primary-color);
+        }
+        
+        #combat-buttons button {
+            box-shadow: 0 5px 15px rgba(239, 68, 68, 0.4);
+        }
+
+        /* Estilo específico para o botão de poção */
+        #use-potion-board-button {
+            background-color: var(--potion-color);
+            box-shadow: 0 5px 15px rgba(16, 185, 129, 0.4);
+        }
+        #use-potion-board-button:hover { background-color: #059669; }
+        
+        /* Estilos de Combate */
+        #attack-button { background-color: #dc2626; }
+        #attack-button:hover { background-color: #b91c1c; }
+        #flee-button { background-color: #6b7280; }
+        #flee-button:hover { background-color: #4b5563; }
+
+
+        button:hover { background-color: #2563eb; transform: translateY(-2px); }
+        button:active { transform: translateY(0); }
+        button:disabled { background-color: #9ca3af; cursor: not-allowed; box-shadow: none; }
+        
+        #message { 
+            margin-top: 15px; 
+            font-weight: 600; 
+            min-height: 20px; 
+            color: #1f2937; 
+            background: #fef9c3;
+            padding: 10px;
+            border-radius: 8px;
+        }
+        
+        /* Responsividade para telas menores */
+        @media (max-width: 480px) {
+            .board { grid-template-columns: repeat(5, 1fr); gap: 5px; }
+            .cell { height: 45px; }
+            .game-container { padding: 20px; }
+            .player-status { min-width: unset; }
+            #combat-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;}
+            #combat-buttons button { flex-grow: 1; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="game-container">
+    <h1>Aventura no Tabuleiro (Com Batalhas!)</h1>
+    
+    <!-- Permanent Status/Items (Sempre visível: HP do jogador e Poções) -->
+    <div class="flex justify-between items-center mb-4 gap-4 flex-wrap">
+        
+        <!-- 1. Barra de Vida do Jogador (Topo) -->
+        <div class="player-status">
+            <div>
+                Vida: <span id="player-health-text">30/30 HP</span>
+            </div>
+            <div class="health-bar-container">
+                <div id="player-health-bar" style="width: 100%;"></div>
+            </div>
+            <p class="text-xs mt-1 font-semibold">Ataque Base: <span id="player-attack-display">7</span></p>
+        </div>
+
+        <!-- 2. Botão: Usar Poção -->
+        <button id="use-potion-board-button">
+            USAR POÇÃO (<span id="potion-count-board">0</span> 🧪)
+        </button>
+    </div>
+
+    <!-- NOVO: Arena de Batalha (Escondida por padrão) -->
+    <div id="battle-arena" class="hidden text-center mt-4 p-6 bg-gray-50 border border-gray-300 rounded-lg">
+        
+        <!-- Emojis e VS -->
+        <div class="flex justify-around items-center mb-6">
+            <div class="text-5xl sm:text-7xl" id="player-battle-token">🧙‍♂️</div>
+            <div class="text-3xl sm:text-5xl font-bold text-red-600">VS</div>
+            <div class="text-5xl sm:text-7xl" id="enemy-battle-token"></div>
+        </div>
+
+        <!-- Seção de Status do Inimigo (Integrada à Arena) -->
+        <div id="enemy-status-section" class="text-center mx-auto p-3 bg-red-100 border border-red-400 rounded-lg w-full max-w-sm">
+            <h2 id="enemy-name" class="text-xl font-bold text-red-700 mb-2"></h2>
+            <div class="health-bar-container mx-auto" style="max-width: 250px;">
+                <div id="enemy-health-bar" style="width: 100%;"></div>
+            </div>
+            <p class="text-sm text-red-600 mt-1">HP: <span id="enemy-health-text"></span></p>
+        </div>
+    </div>
+    
+    <!-- Controles do Mapa (Dado e Rolar - Visível apenas no mapa) -->
+    <div id="map-controls" class="flex justify-center items-center gap-4">
+        
+        <!-- Display do Dado -->
+        <div id="dice-display">
+            <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+            <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+            <div class="dot"></div>
+        </div>
+
+        <!-- Botão de Dado -->
+        <button id="roll-button" class="flex-grow">Girar Dado</button>
+    </div>
+
+    <!-- Botões de Ação de Combate (Escondidos por padrão) -->
+    <div id="combat-buttons" class="hidden mt-3 space-x-4">
+        <button id="attack-button" class="bg-red-600 hover:bg-red-700" onclick="handleAttack()">ATACAR ⚔️</button>
+        <button id="flee-button" class="bg-gray-500 hover:bg-gray-600" onclick="handleFlee()">FUGIR 🏃</button>
+    </div>
+
+    <p id="message">Clique em 'Girar Dado' para começar a jornada!</p>
+
+    <!-- Tabuleiro -->
+    <div class="board" id="game-board">
+        <!-- Casas do tabuleiro serão geradas pelo JavaScript -->
+    </div>
+
+    <!-- Token do Jogador (Fora do fluxo normal, apenas para ser anexado à célula) -->
+    <div id="player-token" class="player-token" style="display: none;"><span class="emoji">🧙‍♂️</span></div>
+    
+</div>
+
+<script>
+    // --- Configurações e Estados Globais ---
+    const TOTAL_SQUARES = 20; 
+    // Casa 3 Adicionada (Arbusto)
+    let eventSquares = new Set([2, 3, 4, 7, 9, 12, 14, 17, 19]); 
+    let currentPlayerPosition = 0; 
+    let isRolling = false;
+    let isFighting = false; 
+    let currentEnemy = null; 
+
+    // MUDANÇA: Inimigos disponíveis com tokens (emojis)
+    const ENEMIES = [
+        // Adicionado 'token' (emoji) para cada inimigo
+        { name: "Goblin Malandro", maxHealth: 15, health: 15, attack: 4, rewardPotions: 1, xp: 5, token: '🧌' },
+        { name: "Lobo Faminto", maxHealth: 20, health: 20, attack: 5, rewardPotions: 1, xp: 8, token: '🐺' },
+        { name: "Esqueleto Guerreiro", maxHealth: 25, health: 25, attack: 6, rewardPotions: 2, xp: 10, token: '💀' }
+    ];
+    
+    // Token do Jogador
+    const playerTokenEmoji = '🧙‍♂️';
+
+    // Item de Cura Comum (Poção)
+    const HEALING_POTION = { name: 'Poção de Cura', heal: 10, emoji: '🧪' };
+
+    let playerStats = {
+        health: 30,
+        maxHealth: 30,
+        inventory: [],
+        attack: 7, // Ataque base do jogador
+    };
+    
+    // --- Elementos do DOM ---
+    const gameBoard = document.getElementById('game-board');
+    const rollButton = document.getElementById('roll-button');
+    const messageDisplay = document.getElementById('message');
+    const playerToken = document.getElementById('player-token');
+    const diceDisplay = document.getElementById('dice-display');
+    const mapControls = document.getElementById('map-controls'); // NOVO: Controles do Mapa
+    
+    // Elementos de Status do Jogador
+    const playerHealthBar = document.getElementById('player-health-bar');
+    const playerHealthText = document.getElementById('player-health-text');
+    const playerAttackDisplay = document.getElementById('player-attack-display');
+    
+    // Elementos de Combate
+    const battleArena = document.getElementById('battle-arena'); // NOVO: Arena de Batalha
+    const playerBattleToken = document.getElementById('player-battle-token'); // NOVO: Token na Arena
+    const enemyBattleToken = document.getElementById('enemy-battle-token'); // NOVO: Token do Inimigo na Arena
+    const enemyStatusSection = document.getElementById('enemy-status-section');
+    const enemyName = document.getElementById('enemy-name');
+    const enemyHealthBar = document.getElementById('enemy-health-bar');
+    const enemyHealthText = document.getElementById('enemy-health-text');
+    const combatButtons = document.getElementById('combat-buttons');
+    const attackButton = document.getElementById('attack-button');
+    const fleeButton = document.getElementById('flee-button');
+    
+    // Elementos do Botão de Poção
+    const usePotionBoardButton = document.getElementById('use-potion-board-button');
+    const potionCountBoard = document.getElementById('potion-count-board');
+    
+
+    // --- Funções de Atualização de UI ---
+
+    /**
+     * Atualiza a barra e texto de vida do jogador e o contador de poções.
+     */
+    function updatePlayerHealthUI() {
+        const percentage = (playerStats.health / playerStats.maxHealth) * 100;
+        const widthStyle = `${Math.max(0, percentage)}%`;
+        const textContent = `${Math.max(0, playerStats.health)}/${playerStats.maxHealth} HP`;
+        const currentPotions = playerStats.inventory.filter(item => item.name === HEALING_POTION.name).length;
+
+        // 1. Barra de Status
+        playerHealthBar.style.width = widthStyle;
+        playerHealthText.textContent = textContent;
+        playerAttackDisplay.textContent = playerStats.attack;
+        
+        // 2. Botão de Poção
+        potionCountBoard.textContent = currentPotions;
+        // O botão de poção só pode ser usado se não estiver rolando, E o jogador estiver vivo, E a vida não estiver cheia.
+        const canUsePotion = currentPotions > 0 && playerStats.health < playerStats.maxHealth && playerStats.health > 0 && !isRolling;
+        usePotionBoardButton.disabled = !canUsePotion;
+        
+        // Se o jogador morrer, o jogo para.
+        if (playerStats.health <= 0) {
+            handleGameOver();
+        }
+    }
+
+    /**
+     * Atualiza a barra de vida e texto do inimigo.
+     */
+    function updateEnemyHealthUI() {
+        if (!currentEnemy) return;
+
+        const percentage = (currentEnemy.health / currentEnemy.maxHealth) * 100;
+        enemyHealthBar.style.width = `${Math.max(0, percentage)}%`;
+        enemyHealthText.textContent = `${Math.max(0, currentEnemy.health)}/${currentEnemy.maxHealth}`;
+        enemyName.textContent = `🚨 ${currentEnemy.name} (Ataque: ${currentEnemy.attack})`;
+
+        if (currentEnemy.health <= 0) {
+            handleCombatWin();
+        }
+    }
+
+
+    // --- Funções do Tabuleiro ---
+
+    /**
+     * Gera as casas do tabuleiro dinamicamente.
+     */
+    function setupBoard() {
+        gameBoard.innerHTML = ''; 
+        
+        for (let i = 1; i <= TOTAL_SQUARES; i++) {
+            const cell = document.createElement('div');
+            cell.classList.add('cell');
+            cell.id = `cell-${i}`;
+            cell.innerHTML = `<span>${i}</span>`;
+
+            if (eventSquares.has(i)) {
+                cell.classList.add('event-square');
+                cell.innerHTML += '<br>🌳'; // Arbusto Verde (Casa de Combate)
+            }
+
+            if (i === TOTAL_SQUARES) {
+                cell.classList.add('finish');
+                cell.innerHTML = `<span>${TOTAL_SQUARES}</span><br>FIM 🏰`; 
+            }
+            gameBoard.appendChild(cell);
+        }
+        updatePlayerHealthUI(); 
+    }
+
+    /**
+     * Move o token do jogador para a casa atual.
+     */
+    function updatePlayerUI() {
+        document.querySelectorAll('.cell').forEach(cell => {
+            cell.classList.remove('active');
+        });
+
+        if (currentPlayerPosition >= 1 && currentPlayerPosition <= TOTAL_SQUARES) {
+            const currentCell = document.getElementById(`cell-${currentPlayerPosition}`);
+            if (currentCell) {
+                currentCell.classList.add('active');
+                playerToken.style.display = 'flex';
+
+                if (playerToken.parentElement && playerToken.parentElement !== currentCell) {
+                    playerToken.parentElement.removeChild(playerToken);
+                }
+                
+                if (playerToken.parentElement !== currentCell) {
+                    currentCell.appendChild(playerToken);
+                }
+            }
+        } else {
+            // Garante que o token desapareça se a posição for 0
+             playerToken.style.display = 'none';
+        }
+    }
+    
+    /**
+     * Rola o dado (1 a 6).
+     */
+    function rollDice() {
+        return Math.floor(Math.random() * 6) + 1;
+    }
+
+    /**
+     * Inicia o processo de rolagem e movimento.
+     */
+    async function handleRoll() {
+        if (isRolling || playerStats.health <= 0 || isFighting) return; 
+        
+        isRolling = true;
+        rollButton.disabled = true;
+        updatePlayerHealthUI(); 
+
+        messageDisplay.textContent = 'Girando o dado...';
+
+        diceDisplay.classList.add('dice-rolling');
+        let rollCount = 0;
+        const animationInterval = setInterval(() => {
+            displayDiceDots(rollDice());
+            rollCount++;
+            if (rollCount > 10) { 
+                clearInterval(animationInterval);
+                const diceValue = rollDice();
+                displayDiceDots(diceValue);
+                diceDisplay.classList.remove('dice-rolling');
+                
+                movePlayer(diceValue);
+            }
+        }, 100);
+    }
+
+    /**
+     * Calcula e executa o movimento do jogador e verifica eventos.
+     */
+    function movePlayer(steps) {
+        const originalPosition = currentPlayerPosition;
+        let targetPosition = originalPosition + steps;
+        
+        const shouldEndGame = targetPosition >= TOTAL_SQUARES;
+        let animationLimit = shouldEndGame ? TOTAL_SQUARES : targetPosition;
+        
+        messageDisplay.textContent = `O dado rolou: ${steps}. Movendo...`;
+
+        // Animação passo a passo
+        let currentStep = originalPosition;
+        const moveInterval = setInterval(() => {
+            if (currentStep < animationLimit) {
+                currentStep++;
+                currentPlayerPosition = currentStep;
+                updatePlayerUI();
+            } else {
+                clearInterval(moveInterval);
+                
+                if (targetPosition >= TOTAL_SQUARES) { 
+                    currentPlayerPosition = TOTAL_SQUARES;
+                } else {
+                    currentPlayerPosition = targetPosition;
+                }
+                updatePlayerUI();
+
+                // 3. Verifica Eventos
+                if (currentPlayerPosition === TOTAL_SQUARES) {
+                    handleGameWin(); 
+                } else if (eventSquares.has(currentPlayerPosition)) {
+                    handleEvent(); // Inicia combate aqui
+                } else {
+                    // Casa normal
+                    isRolling = false;
+                    rollButton.disabled = false;
+                    messageDisplay.textContent = `Nova posição: Casa ${currentPlayerPosition}. Role o dado novamente!`;
+                    updatePlayerHealthUI();
+                }
+            }
+        }, 300); 
+    }
+    
+    /**
+     * Lógica simples de evento ao cair em uma casa de evento (AGORA INICIA COMBATE).
+     */
+    function handleEvent() {
+        messageDisplay.textContent = `Atenção! Você encontrou um oponente na Casa ${currentPlayerPosition}!`;
+        
+        // Seleciona um inimigo aleatoriamente (cria uma cópia profunda)
+        const enemyData = ENEMIES[Math.floor(Math.random() * ENEMIES.length)];
+        const newEnemy = JSON.parse(JSON.stringify(enemyData));
+        
+        // Dá um pequeno bônus de cura para o jogador que cai na casa de combate.
+        playerStats.health = Math.min(playerStats.maxHealth, playerStats.health + 2);
+        updatePlayerHealthUI();
+        
+        startCombat(newEnemy);
+    }
+    
+    // --- Funções de Combate ---
+
+    /**
+     * Configura o estado de combate e a visualização da Arena.
+     */
+    function startCombat(enemy) {
+        isFighting = true;
+        isRolling = true; // Mantém o dado desabilitado durante o combate
+        currentEnemy = enemy;
+
+        // MUDANÇA DE VISUALIZAÇÃO PARA A ARENA
+        gameBoard.classList.add('hidden'); // Esconde o tabuleiro
+        playerToken.style.display = 'none'; // Esconde o token no tabuleiro
+        mapControls.classList.add('hidden'); // Esconde o dado e o botão de rolar
+        
+        battleArena.classList.remove('hidden'); // Mostra a Arena de Batalha
+        combatButtons.classList.remove('hidden'); // Mostra os botões de combate
+        
+        // Atualiza tokens na Arena
+        playerBattleToken.textContent = playerTokenEmoji;
+        enemyBattleToken.textContent = currentEnemy.token;
+
+        updateEnemyHealthUI();
+        updatePlayerHealthUI(); 
+        
+        disableCombatActions(false); 
+        messageDisplay.textContent = `Você está em combate com ${currentEnemy.name}! Ataque ou use uma Poção.`;
+    }
+
+    /**
+     * Reinicia o estado após o combate (vitória, derrota ou fuga).
+     */
+    function endCombat() {
+        isFighting = false;
+        currentEnemy = null;
+
+        // MUDANÇA DE VISUALIZAÇÃO PARA O MAPA
+        gameBoard.classList.remove('hidden'); // Mostra o tabuleiro
+        mapControls.classList.remove('hidden'); // Mostra o dado e o botão de rolar
+        
+        battleArena.classList.add('hidden'); // Esconde a Arena de Batalha
+        combatButtons.classList.add('hidden'); // Esconde os botões de combate
+        
+        // Re-posiciona o token no tabuleiro
+        updatePlayerUI(); 
+
+        isRolling = false; // Permite rolar o dado novamente
+        rollButton.disabled = false; 
+        
+        updatePlayerHealthUI(); 
+    }
+    
+    /**
+     * Habilita ou desabilita os botões de ação de combate.
+     */
+    function disableCombatActions(disable) {
+        attackButton.disabled = disable;
+        fleeButton.disabled = disable;
+        // O botão de poção é habilitado/desabilitado por updatePlayerHealthUI (depende do estado isRolling)
+    }
+
+    /**
+     * Lógica do turno do jogador (Ataque).
+     */
+    function handleAttack() {
+        if (!currentEnemy || !isFighting || playerStats.health <= 0) return;
+        
+        disableCombatActions(true);
+
+        // Dano do jogador: Ataque base + 1d6
+        const playerDamage = playerStats.attack + rollDice(); 
+        currentEnemy.health -= playerDamage;
+        
+        messageDisplay.textContent = `Você ataca ${currentEnemy.name} causando ${playerDamage} de dano!`;
+        updateEnemyHealthUI(); 
+
+        // Garante que o inimigo ainda exista (não foi derrotado) antes de iniciar o turno de revide
+        if (currentEnemy && currentEnemy.health > 0) {
+            setTimeout(enemyTurn, 1500); // Inicia o turno do inimigo após um delay
+        }
+    }
+    
+    /**
+     * Lógica do turno do inimigo.
+     */
+    function enemyTurn() {
+        if (!currentEnemy || !isFighting || currentEnemy.health <= 0 || playerStats.health <= 0) return;
+        
+        const enemyDamage = currentEnemy.attack;
+        playerStats.health -= enemyDamage;
+        
+        messageDisplay.textContent += `\n${currentEnemy.name} revida e causa ${enemyDamage} de dano!`;
+        updatePlayerHealthUI();
+
+        if (playerStats.health > 0) {
+            disableCombatActions(false); // Habilita ações do jogador para o próximo turno
+        } 
+    }
+
+    /**
+     * Lógica de Fuga.
+     */
+    function handleFlee() {
+        if (!currentEnemy || !isFighting) return;
+
+        disableCombatActions(true);
+        const fleeRoll = rollDice();
+
+        if (fleeRoll >= 4) { // 50% chance de fuga (dado 1-6)
+            messageDisplay.textContent = `Você fugiu com sucesso de ${currentEnemy.name} e recua para a casa anterior.`;
+            // Recua uma casa após a fuga
+            currentPlayerPosition = Math.max(1, currentPlayerPosition - 1); 
+            endCombat();
+            
+            messageDisplay.textContent += " Role o dado para continuar a jornada.";
+        } else {
+            messageDisplay.textContent = `Falha na fuga (Rolagem: ${fleeRoll})! Você perde o turno. ${currentEnemy.name} ataca!`;
+            setTimeout(enemyTurn, 1500); // Pula o turno do jogador e o inimigo ataca
+        }
+    }
+
+    /**
+     * Lógica de Vitória em Combate.
+     */
+    function handleCombatWin() {
+        messageDisplay.textContent = `🎉 VITÓRIA! Você derrotou ${currentEnemy.name}! Você ganha ${currentEnemy.rewardPotions} Poção(ões) de Cura!`;
+        for (let i = 0; i < currentEnemy.rewardPotions; i++) {
+            playerStats.inventory.push(HEALING_POTION);
+        }
+        
+        endCombat(); 
+        
+        messageDisplay.textContent += " Role o dado para continuar a jornada.";
+    }
+
+
+    // --- Funções de Poção ---
+    
+    /**
+     * Efeito de usar uma poção (cura).
+     */
+    function usePotionEffect(potion) {
+        const itemIndex = playerStats.inventory.findIndex(i => i.name === potion.name);
+        if (itemIndex > -1) {
+            playerStats.inventory.splice(itemIndex, 1);
+            
+            playerStats.health += potion.heal;
+            if (playerStats.health > playerStats.maxHealth) {
+                playerStats.health = playerStats.maxHealth;
+            }
+            updatePlayerHealthUI(); 
+            return true; 
+        }
+        return false; 
+    }
+    
+    /**
+     * Processa o uso de uma Poção de Cura.
+     */
+    function handleUsePotionBoard() {
+        if (isRolling || playerStats.health <= 0) return;
+        
+        const potionToUse = HEALING_POTION; 
+
+        if (playerStats.health === playerStats.maxHealth) {
+            messageDisplay.textContent = "Sua vida já está completa!";
+            return;
+        }
+
+        usePotionBoardButton.disabled = true;
+
+        if (usePotionEffect(potionToUse)) {
+            let statusMsg = `Você usou Poção de Cura e curou ${potionToUse.heal} HP. ${playerStats.health === playerStats.maxHealth ? 'Vida Completa!' : ''}`;
+            messageDisplay.textContent = statusMsg;
+
+            if (isFighting) {
+                // Em combate: usar poção custa o turno. Inimigo ataca em seguida.
+                disableCombatActions(true); 
+                messageDisplay.textContent += `\n...mas o ${currentEnemy?.name || 'oponente'} ataca!`;
+                
+                setTimeout(enemyTurn, 1500);
+            } else {
+                setTimeout(() => {
+                    updatePlayerHealthUI(); 
+                }, 500);
+            }
+            
+        } else {
+             messageDisplay.textContent = "Falha ao usar poção. Você não tem poções.";
+             setTimeout(() => updatePlayerHealthUI(), 500);
+        }
+    }
+    
+    // --- Funções de Fim de Jogo ---
+
+    function handleGameWin() {
+        isRolling = true; 
+        rollButton.disabled = true;
+        usePotionBoardButton.disabled = true;
+        isFighting = false;
+        
+        messageDisplay.textContent = "🥳 PARABÉNS! Você alcançou o FIM! Retornando ao início para uma nova jornada... 🔄";
+        
+        setTimeout(() => {
+            currentPlayerPosition = 1; 
+            updatePlayerUI(); 
+            
+            isRolling = false;
+            rollButton.disabled = false;
+            updatePlayerHealthUI(); 
+            messageDisplay.textContent = "Você voltou para a Casa 1. Role o dado novamente!";
+        }, 1000); 
+    }
+
+    function handleGameOver() {
+        rollButton.disabled = true;
+        isRolling = true;
+        isFighting = false;
+        usePotionBoardButton.disabled = true;
+        
+        // Esconde os elementos de batalha e mapa
+        combatButtons.classList.add('hidden');
+        battleArena.classList.add('hidden');
+        gameBoard.classList.add('hidden');
+        mapControls.classList.add('hidden');
+        
+        messageDisplay.textContent = "💀 FIM DE JOGO! Sua vida chegou a zero.💔";
+        
+        const resetButton = document.createElement('button');
+        resetButton.textContent = 'Reiniciar Jogo';
+        resetButton.classList.add('mt-4', 'bg-red-500', 'hover:bg-red-700');
+        resetButton.onclick = () => window.location.reload(); 
+        document.querySelector('.game-container').appendChild(resetButton);
+    }
+
+    // --- Funções do Dado ---
+
+    /**
+     * Atualiza o display do dado para mostrar as bolinhas pretas correspondentes ao valor.
+     */
+    function displayDiceDots(value) {
+        const dots = diceDisplay.querySelectorAll('.dot');
+        dots.forEach(dot => dot.classList.remove('visible'));
+
+        const dotMap = {
+            1: [3],
+            2: [0, 6],
+            3: [0, 3, 6],
+            4: [0, 1, 5, 6],
+            5: [0, 1, 3, 5, 6],
+            6: [0, 1, 2, 4, 5, 6] 
+        };
+        
+        if (dotMap[value]) {
+            dotMap[value].forEach(dotIndex => {
+                dots[dotIndex].classList.add('visible');
+            });
+        }
+    }
+    
+    // --- Inicialização ---
+
+    document.addEventListener('DOMContentLoaded', () => {
+        setupBoard();
+        currentPlayerPosition = 1;
+        updatePlayerUI();
+        updatePlayerHealthUI();
+        displayDiceDots(1); 
+
+        rollButton.addEventListener('click', handleRoll);
+        usePotionBoardButton.addEventListener('click', handleUsePotionBoard); 
+    });
+
+</script>
+</body>
+</html>
